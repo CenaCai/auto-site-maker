@@ -101,7 +101,8 @@ func agentStructure(app core.App, siteId string) ([]map[string]interface{}, erro
 	symbolNames := map[string]string{}
 	symbols, _ := app.FindRecordsByFilter("site_symbols", "site = {:site}", "", 0, 0, dbx.Params{"site": siteId})
 	for _, s := range symbols {
-		symbolNames[s.Id] = s.GetString("name")
+		// folder 是稳定标识（页面/区块都靠它引用），name 只是展示名
+		symbolNames[s.Id] = recordFolder(s)
 	}
 
 	result := make([]map[string]interface{}, 0, len(pages))
@@ -315,8 +316,16 @@ func runAgentTool(app core.App, siteId string, name string, args map[string]inte
 			return agentResult{}, fmt.Errorf("页面不存在或不属于当前站点")
 		}
 		blockName := str("block")
-		symbol, err := app.FindFirstRecordByFilter("site_symbols", "site = {:site} && name = {:name}", dbx.Params{"site": siteId, "name": blockName})
-		if err != nil {
+		// 按稳定标识 folder 匹配，退回展示名——避免依赖数据库里 folder 字段是否已填充
+		symbols, _ := app.FindRecordsByFilter("site_symbols", "site = {:site}", "", 0, 0, dbx.Params{"site": siteId})
+		var symbol *core.Record
+		for _, s := range symbols {
+			if recordFolder(s) == blockName || s.GetString("name") == blockName {
+				symbol = s
+				break
+			}
+		}
+		if symbol == nil {
 			return agentResult{}, fmt.Errorf("块不存在: %s", blockName)
 		}
 		coll, err := app.FindCollectionByNameOrId("page_sections")
