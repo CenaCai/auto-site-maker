@@ -1,6 +1,7 @@
 <script>
 	import { compilers_registered } from '$lib/stores'
 	import PrimoPage from '$lib/builder/views/editor/Page.svelte'
+	import AgentDrawer from '$lib/builder/AgentDrawer.svelte'
 	import { page as pageState } from '$app/state'
 	import { Sites } from '$lib/pocketbase/collections'
 	import { resolve_page } from '$lib/pages'
@@ -14,4 +15,5 @@
 
 {#if $compilers_registered && page}
 	<PrimoPage {page} />
+	<AgentDrawer site={site} {page} />
 {/if}
