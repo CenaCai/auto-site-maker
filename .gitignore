@@ -1,0 +1,79 @@
+.env
+.DS_Store
+.vercel/output
+.vscode
+.vercel_build_output
+.svelte-kit
+node_modules
+desktop/out
+desktop/build
+desktop/.svelte-kit
+desktop/dist
+
+server/.svelte-kit
+cli
+scratchpad.md
+/test-results/
+/playwright-report/
+/playwright/.cache/
+pnpm-lock.yaml
+/playwright/.auth
+/presence-*.json
+/cache-*.json
+
+# Devenv
+.devenv*
+devenv.local.nix
+
+# direnv
+.direnv
+
+# pre-commit
+.pre-commit-config.yaml
+
+# PocketBase
+/pb_data
+/pb_public
+
+# Outputs
+/internal/common
+/internal/build
+
+# Binaries
+pala
+pala_old
+palacms
+primo
+primo_darwin_amd64
+primo_darwin_arm64
+primo_linux_amd64
+primo_linux_arm64
+primo_windows_amd64.exe
+
+# Logs and console output
+*.log
+console-*.txt
+
+# Screenshots/assets
+landing-page-full.png
+*.zip
+
+# Docs
+docs/
+bugs.md
+
+# Local-only internal design specs (kept out of version control)
+internal/SPEC-*.md
+
+/auth-*.json
+
+# Generated local browser/handoff evidence
+/tests/staging/evidence/
+
+# Generated onboarding qualification evidence
+/onboarding-*.json
+/fresh-machine-result.json
+
+# Official runtime staging for native onboarding checks
+/node-distributions/
+/frozen-node/
