@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Web IM · 对话建站</title>
+<style>
+  :root{
+    --bg:#fbfbfa; --panel:#ffffff; --ink:#16181a; --muted:#6b7280; --line:#e6e7e4;
+    --accent:#1f6f4a; --accent-soft:#eaf3ee; --warn:#b45309; --radius:12px;
+    --shadow:0 1px 2px rgba(16,24,40,.04), 0 8px 24px -12px rgba(16,24,40,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;
+    -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;overflow:hidden}
+
+  header{display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--panel);
+    border-bottom:1px solid var(--line);flex:0 0 auto;z-index:5}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .badge{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .badge.demo{background:#fef3c7;color:var(--warn)}
+  .spacer{flex:1}
+  .stats{font-size:12.5px;color:var(--muted);display:flex;gap:14px}
+  .stats b{color:var(--ink);font-weight:600}
+  button{font:inherit;cursor:pointer;border-radius:9px;border:1px solid var(--line);background:var(--panel);
+    color:var(--ink);padding:7px 12px;transition:.15s}
+  button:hover{border-color:#cfd3cd;background:#fafaf8}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{background:#1a5c3d}
+  button:disabled{opacity:.5;cursor:not-allowed}
+
+  main{flex:1;display:grid;grid-template-columns:390px 1fr;min-height:0}
+  @media(max-width:900px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+
+  /* chat */
+  .chat{display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--panel);min-height:0}
+  .msgs{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+  .msg{display:flex;gap:9px;max-width:100%}
+  .msg.user{justify-content:flex-end}
+  .bubble{padding:9px 13px;border-radius:13px;max-width:86%;white-space:pre-wrap;word-break:break-word;font-size:13.5px}
+  .msg.user .bubble{background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+  .msg.bot .bubble{background:#f5f6f4;border:1px solid var(--line);border-bottom-left-radius:4px}
+  .avatar{width:24px;height:24px;border-radius:7px;background:var(--accent-soft);color:var(--accent);
+    display:grid;place-items:center;font-size:12px;font-weight:700;flex:0 0 auto;margin-top:2px}
+  .steps{display:flex;flex-direction:column;gap:5px;margin:2px 0 2px 33px}
+  .step{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+  .step .tick{width:14px;height:14px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
+    display:grid;place-items:center;font-size:9px;flex:0 0 auto}
+  .typing{display:inline-flex;gap:3px;align-items:center}
+  .typing i{width:5px;height:5px;border-radius:50%;background:#a8b0a9;animation:b 1.2s infinite}
+  .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+  @keyframes b{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+
+  .composer{border-top:1px solid var(--line);padding:12px;background:var(--panel)}
+  .row{display:flex;gap:8px;align-items:flex-end}
+  textarea{flex:1;resize:none;border:1px solid var(--line);border-radius:11px;padding:10px 12px;font:inherit;
+    max-height:130px;min-height:42px;outline:none;background:#fff}
+  textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:7px;display:flex;gap:8px;flex-wrap:wrap}
+  .hint span{background:#f3f4f1;border-radius:6px;padding:2px 7px;cursor:pointer}
+  .hint span:hover{background:var(--accent-soft);color:var(--accent)}
+
+  /* preview */
+  .preview{display:flex;flex-direction:column;min-height:0;background:#eef0ec}
+  .bar{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+  .bar .url{background:#f3f4f1;border-radius:6px;padding:3px 9px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
+  iframe{flex:1;width:100%;border:0;background:#fff}
+  .empty{flex:1;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:40px}
+  .err{color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:8px 11px;font-size:12.5px;margin:0 16px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> Web IM <span style="color:var(--muted);font-weight:400">· 对话建站</span></div>
+  <span class="badge" id="mode">连接中…</span>
+  <div class="spacer"></div>
+  <div class="stats"><span>块 <b id="blockCount">0</b></span><span>站点 <b id="siteName">—</b></span></div>
+  <button id="btnUpload">上传素材</button>
+  <button id="btnZip">导出 Primo 工作区</button>
+  <button id="btnHtml">导出 HTML</button>
+  <button id="btnReset">重置</button>
+  <input type="file" id="file" accept="image/*" multiple hidden />
+</header>
+
+<main>
+  <section class="chat">
+    <div class="msgs" id="msgs"></div>
+    <div class="composer">
+      <div class="row">
+        <textarea id="input" rows="1" placeholder="描述你想做的站，例如：给一家宠物美容店做落地页，主打温柔专业"></textarea>
+        <button class="primary" id="send">发送</button>
+      </div>
+      <div class="hint">
+        <span>做一家宠物美容店的落地页</span>
+        <span>改成深色主题</span>
+        <span>标题更克制一点</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="preview">
+    <div class="bar">
+      <span class="url" id="url">http://localhost:8790/preview</span>
+      <div class="spacer"></div>
+      <span id="status">实时预览</span>
+    </div>
+    <iframe id="frame" src="/preview" title="预览"></iframe>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const msgs = $('msgs');
+const input = $('input');
+const frame = $('frame');
+let busy = false;
+let history = [];
+let mode = 'demo';
+
+function el(tag, cls, text){ const n = document.createElement(tag); if(cls) n.className = cls; if(text!=null) n.textContent = text; return n; }
+function scroll(){ msgs.scrollTop = msgs.scrollHeight; }
+
+function addUser(text){
+  const wrap = el('div','msg user');
+  wrap.appendChild(el('div','bubble',text));
+  msgs.appendChild(wrap); scroll();
+}
+function addBot(text){
+  const wrap = el('div','msg bot');
+  wrap.appendChild(el('div','avatar','AI'));
+  wrap.appendChild(el('div','bubble',text));
+  msgs.appendChild(wrap); scroll();
+  return wrap;
+}
+function addTyping(){
+  const wrap = el('div','msg bot');
+  wrap.appendChild(el('div','avatar','AI'));
+  const b = el('div','bubble');
+  const t = el('span','typing'); t.innerHTML = '<i></i><i></i><i></i>';
+  b.appendChild(t); wrap.appendChild(b);
+  msgs.appendChild(wrap); scroll();
+  return wrap;
+}
+function addStep(text){
+  let box = msgs.querySelector('.steps:last-of-type');
+  if(!box || !box.dataset.live){
+    box = el('div','steps'); box.dataset.live = '1';
+    msgs.appendChild(box);
+  }
+  const s = el('div','step');
+  s.appendChild(el('span','tick','✓'));
+  s.appendChild(el('span',null,text));
+  box.appendChild(s); scroll();
+}
+function endSteps(){ msgs.querySelectorAll('.steps[data-live]').forEach(b=>{ delete b.dataset.live; }); }
+
+function refresh(){
+  const url = '/preview?t=' + Date.now();
+  frame.src = url;
+  $('url').textContent = 'http://localhost:8790/preview';
+}
+
+async function loadSite(){
+  const r = await fetch('/api/site'); const d = await r.json();
+  $('blockCount').textContent = d.site.pages[0].blocks.length;
+  $('siteName').textContent = d.site.name || '—';
+}
+
+async function health(){
+  try{
+    const r = await fetch('/health'); const d = await r.json();
+    mode = d.mode;
+    $('mode').textContent = d.mode === 'llm' ? ('AI · ' + d.model) : '离线演示模式';
+    $('mode').className = 'badge' + (d.mode === 'llm' ? '' : ' demo');
+  }catch(e){ $('mode').textContent = '服务未连接'; }
+}
+
+async function send(){
+  const text = input.value.trim();
+  if(!text || busy) return;
+  input.value = ''; input.style.height = 'auto';
+  busy = true; $('send').disabled = true;
+  addUser(text);
+  const typing = addTyping();
+  endSteps();
+
+  try{
+    const res = await fetch('/api/chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ message: text, history })
+    });
+    if(!res.ok || !res.body) throw new Error('无法连接服务');
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let firstText = true;
+
+    while(true){
+      const { value, done } = await reader.read();
+      if(done) break;
+      buf += dec.decode(value, { stream:true });
+      const frames = buf.split('\n\n');
+      buf = frames.pop();
+      for(const f of frames){
+        const evLine = f.split('\n').find(l=>l.startsWith('event:'));
+        const dataLine = f.split('\n').find(l=>l.startsWith('data:'));
+        if(!evLine || !dataLine) continue;
+        const ev = evLine.slice(6).trim();
+        let data = {};
+        try{ data = JSON.parse(dataLine.slice(5).trim()); }catch(e){}
+
+        if(ev === 'start'){ mode = data.mode; }
+        if(ev === 'tool'){ if(typing.isConnected) typing.remove(); addStep(data.summary || data.name); }
+        if(ev === 'site'){ refresh(); $('blockCount').textContent = data.blocks; loadSite(); }
+        if(ev === 'text'){
+          if(typing.isConnected) typing.remove();
+          if(firstText){ addBot(data.text); firstText = false; } else { addBot(data.text); }
+        }
+        if(ev === 'error'){
+          if(typing.isConnected) typing.remove();
+          const e = el('div','err','生成失败：' + data.message); msgs.appendChild(e); scroll();
+        }
+      }
+    }
+    if(typing.isConnected) typing.remove();
+    endSteps();
+    loadSite(); refresh();
+    history.push({ role:'user', content:text });
+    history.push({ role:'assistant', content:'已完成本轮调整。' });
+    history = history.slice(-8);
+  }catch(e){
+    if(typing.isConnected) typing.remove();
+    const err = el('div','err','请求失败：' + e.message); msgs.appendChild(err); scroll();
+  }finally{
+    busy = false; $('send').disabled = false;
+  }
+}
+
+$('send').onclick = send;
+input.addEventListener('keydown', e=>{
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+input.addEventListener('input', ()=>{
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 130) + 'px';
+});
+document.querySelectorAll('.hint span').forEach(s=>{
+  s.onclick = ()=>{ input.value = s.textContent; input.focus(); };
+});
+
+$('btnZip').onclick = ()=> location.href = '/api/export.zip';
+$('btnHtml').onclick = ()=> location.href = '/api/export.html';
+$('btnReset').onclick = async ()=>{
+  if(!confirm('清空当前站点？')) return;
+  await fetch('/api/reset', { method:'POST' });
+  msgs.innerHTML = ''; history = [];
+  greet(); refresh(); loadSite();
+};
+$('btnUpload').onclick = ()=> $('file').click();
+$('file').onchange = async (e)=>{
+  const files = [...e.target.files];
+  if(!files.length) return;
+  for(const f of files){
+    const fd = new FormData(); fd.append('file', f);
+    const r = await fetch('/api/upload', { method:'POST', body: fd });
+    const d = await r.json();
+    if(d.url) addBot('已上传：' + d.name + '\n可以用它了，例如「把这张图放到首屏」或「用这张图替换画廊第 1 张」。');
+  }
+  e.target.value = '';
+};
+
+function greet(){
+  addBot(mode === 'llm'
+    ? '描述你要做的站，我会直接搭出来。建好后可以导出 Primo 工作区，用 primo push 上线。'
+    : '当前是离线演示模式（未配置模型密钥）。我仍会按同一套结构生成站点，方便你先看效果。\n配置 WEBIM_LLM_API_KEY 后即是真实 AI 生成。');
+}
+
+health().then(()=>{ loadSite(); greet(); });
+</script>
+</body>
+</html>
