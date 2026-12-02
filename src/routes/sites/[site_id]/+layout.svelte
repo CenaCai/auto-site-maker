@@ -1,5 +1,6 @@
 <script>
 	import Primo from '$lib/builder/Primo.svelte'
+	import AgentDrawer from '$lib/builder/AgentDrawer.svelte'
 	import { check_session } from '$lib/pocketbase/user'
 	import { refresh_author_mode } from '$lib/pocketbase/author_mode'
 	import { onMount, onDestroy } from 'svelte'
@@ -41,6 +42,7 @@
 	<Primo {site}>
 		{@render children?.()}
 	</Primo>
+	<AgentDrawer {site} />
 {:else}
 	<div class="placeholder">
 		<Loader />
