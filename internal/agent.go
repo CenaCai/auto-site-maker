@@ -192,11 +192,16 @@ type agentMessage struct {
 
 func agentTools() []map[string]interface{} {
 	obj := func(props map[string]interface{}, required ...string) map[string]interface{} {
-		return map[string]interface{}{
+		m := map[string]interface{}{
 			"type":       "object",
 			"properties": props,
-			"required":   required,
 		}
+		// 空 required 必须整个省略：nil slice 会被序列化成 null，
+		// 严格校验的接口（DeepSeek 等）会直接 400 拒绝该 schema。
+		if len(required) > 0 {
+			m["required"] = required
+		}
+		return m
 	}
 	str := map[string]interface{}{"type": "string"}
 	anyObj := map[string]interface{}{"type": "object", "additionalProperties": true}

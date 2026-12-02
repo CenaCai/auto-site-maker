@@ -113,9 +113,20 @@ go build -o primo .
 
 ## 状态
 
-已验证：
+已在真实实例上完成端到端验证（Windows 构建，DeepSeek `deepseek-chat`，本地站点含 1 个 hero 区块）：
 
-- 前端含 `AgentDrawer` 后 `vite build` 通过（Svelte 5 编译 + 类型解析）。
-- Go 侧所有被调用的内部函数签名逐一比对过源码（`contentFieldScopes`、`importPageSectionContentField`、`buildSectionContent`、`isSiteDeveloper` 等）。
+| 场景 | 结果 |
+|---|---|
+| `set_section_content` 改标题 | ✅ `我们的服务很好，欢迎咨询` → `把服务做扎实` |
+| 部分字段更新不清空其他字段 | ✅ 同区块 `body` 保持原文不变 |
+| `add_section` 新增 hero | ✅ 落库为 index=1 的第二个区块，内容正确写入 |
+| `list_structure` / structure 事件 | ✅ 返回完整页面与字段值 |
+| 无 token 调用 | ✅ 401 `需要登录` |
+| 前端构建 | ✅ `vite build` 通过，抽屉已打包 |
 
-**未验证（重要）**：`go build` 未能在本机执行，因此 Go 代码没有经过编译器检验。首次 CI 构建可能暴露少量编译错误——这是当前唯一未闭环的环节。
+过程中修掉的两个真实缺陷：
+
+1. `required: null` —— 工具 schema 的空 `required` 被序列化成 `null`，DeepSeek 直接 400 拒绝整个请求。改为：无必填项时整个字段省略。
+2. 块匹配用 `name` —— 稳定标识其实是 `folder`，已改为 `recordFolder()` 匹配并回退到 `name`。
+
+仍未验证：抽屉在浏览器里的实际渲染与交互（需要人工打开编辑器中确认），以及生产环境 realtime 推送下的自动刷新。
