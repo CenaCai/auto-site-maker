@@ -137,6 +137,69 @@ func agentStructure(app core.App, siteId string) ([]map[string]interface{}, erro
 /* structure writing                                                   */
 /* ------------------------------------------------------------------ */
 
+// findSymbolByName resolves a block by its stable folder key, falling back to
+// the display name — the model may only remember one of the two.
+func findSymbolByName(app core.App, siteId, name string) *core.Record {
+	symbols, _ := app.FindRecordsByFilter("site_symbols", "site = {:site}", "+created", 0, 0, dbx.Params{"site": siteId})
+	for _, s := range symbols {
+		if recordFolder(s) == name || s.GetString("name") == name {
+			return s
+		}
+	}
+	return nil
+}
+
+func slugify(s string) string {
+	var b strings.Builder
+	last_dash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			last_dash = false
+		case r == '-' || r == '_' || r == ' ':
+			if !last_dash && b.Len() > 0 {
+				b.WriteByte('-')
+				last_dash = true
+			}
+		}
+	}
+	out := strings.Trim(b.String(), "-")
+	if out == "" {
+		out = "page"
+	}
+	return out
+}
+
+// agentBlockCatalog lists what this site can actually build with.
+func agentBlockCatalog(app core.App, siteId string) ([]map[string]interface{}, error) {
+	symbols, err := app.FindRecordsByFilter("site_symbols", "site = {:site}", "+created", 0, 0, dbx.Params{"site": siteId})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]interface{}, 0, len(symbols))
+	for _, s := range symbols {
+		fields, _ := agentSymbolFields(app, s.Id)
+		list := make([]map[string]interface{}, 0, len(fields))
+		for _, f := range fields {
+			if f.GetString("parent") != "" {
+				continue // 子字段由父字段的 repeater 表达
+			}
+			key := f.GetString("key")
+			if key == "" {
+				key = f.GetString("name")
+			}
+			list = append(list, map[string]interface{}{"key": key, "type": f.GetString("type"), "label": f.GetString("label")})
+		}
+		out = append(out, map[string]interface{}{
+			"block":  recordFolder(s),
+			"name":   s.GetString("name"),
+			"fields": list,
+		})
+	}
+	return out, nil
+}
+
 // writeSectionContent replaces a section's entries with `content`, which must be
 // the FULL merged map (not a patch).
 func writeSectionContent(app core.App, section *core.Record, symbolId string, content map[string]interface{}) error {
@@ -223,6 +286,29 @@ func agentTools() []map[string]interface{} {
 			"parameters":  obj(map[string]interface{}{"section_id": str}, "section_id"),
 		}},
 		{"type": "function", "function": map[string]interface{}{
+			"name":        "list_blocks",
+			"description": "列出这个站点可用的区块及其字段，创建页面前必须先调用它确认能用的块与字段名",
+			"parameters":  obj(map[string]interface{}{}),
+		}},
+		{"type": "function", "function": map[string]interface{}{
+			"name":        "create_page",
+			"description": "新建一个页面并填充内容。block 必须是 list_blocks 返回的块名；blocks 数组的顺序就是页面从上到下的顺序。",
+			"parameters": obj(map[string]interface{}{
+				"name": str,
+				"slug": map[string]interface{}{"type": "string", "description": "URL 路径，省略则按名称生成"},
+				"blocks": map[string]interface{}{
+					"type": "array",
+					"items": map[string]interface{}{
+						"type": "object",
+						"properties": map[string]interface{}{
+							"block":   str,
+							"content": anyObj,
+						},
+					},
+				},
+			}, "name", "blocks"),
+		}},
+		{"type": "function", "function": map[string]interface{}{
 			"name":        "list_structure",
 			"description": "重新读取当前站点的页面与区块结构（改动后调用以确认结果）",
 			"parameters":  obj(map[string]interface{}{}),
@@ -236,16 +322,24 @@ func agentTools() []map[string]interface{} {
 }
 
 func agentSystemPrompt(structure interface{}) string {
-	return fmt.Sprintf(`你是 Primo 编辑器内的建站助手。用户正在可视化编辑一个已经存在的站点，你通过工具直接修改它的区块字段。
+	return fmt.Sprintf(`你是 Primo 编辑器内的建站助手。你能做两件事：改现有页面，或新建页面。
 
-规则：
-1. 只改用户提到的内容。用户说"标题更克制"，就只改那个 headline，不要重写整页。
-2. 文案必须具体、能直接上线。禁止占位符、禁止 lorem ipsum。
-3. 用户使用什么语言，就用什么语言写文案。
-4. 修改前先看清楚字段名（见下方结构）。字段名必须与结构中出现的完全一致。
-5. 图片字段不要编造 URL，只使用用户提供的地址。
-6. 一次回复内可以连续调用多个工具；全部完成后调用 finish。
-7. 不要在正文里贴 JSON 或代码。
+## 先判断意图，再选工具
+- 用户说"做一个页面 / 新建落地页 / 加一页 / 帮我建一个 XX 页面" → **建页**：先 list_blocks 看有哪些块，再 create_page 一次建好（含各块文案）。
+- 用户说"改一下 / 换成 / 更简洁 / 加个区块 / 删掉" → **改页**：用 set_section_content、add_section、remove_section，只动他提到的部分。
+- 意图不清时先问一句，不要猜着建整页。
+
+## 建页规则
+1. 块必须来自 list_blocks 返回的 block 字段，字段名必须与 fields 里的一致。
+2. 块的顺序就是页面从上到下的顺序：通常 nav → hero → 2~4 个内容块 → cta/footer。
+3. 文案要具体、可直接上线。禁止占位符、禁止 lorem ipsum。
+4. 图片字段不要编造 URL，留空，让用户后续上传。
+5. 站点里没有合适的块时，如实告诉用户"这个站点只有这几个块"，不要硬凑。
+
+## 通用规则
+6. 用户用什么语言，就用什么语言写文案。
+7. 一次回复内可以连续调用多个工具；全部完成后调用 finish。
+8. 不要在正文里贴 JSON 或代码。
 
 当前站点结构：
 %s`, mustJSON(structure))
@@ -260,10 +354,12 @@ func mustJSON(v interface{}) string {
 }
 
 type agentResult struct {
-	Content string
-	Summary string
-	Done    bool
-	Changed bool
+	Content  string
+	Summary  string
+	Done     bool
+	Changed  bool
+	PageID   string
+	PageSlug string
 }
 
 // runAgentTool executes one tool call against the live site records.
@@ -282,6 +378,92 @@ func runAgentTool(app core.App, siteId string, name string, args map[string]inte
 	}
 
 	switch name {
+	case "list_blocks":
+		catalog, err := agentBlockCatalog(app, siteId)
+		if err != nil {
+			return agentResult{}, err
+		}
+		return agentResult{Content: mustJSON(catalog)}, nil
+
+	case "create_page":
+		pageName := strings.TrimSpace(str("name"))
+		if pageName == "" {
+			return agentResult{}, fmt.Errorf("缺少页面名称")
+		}
+		slug := slugify(str("slug"))
+		if slug == "page" && str("slug") == "" {
+			slug = slugify(pageName)
+		}
+
+		pageTypes, err := app.FindRecordsByFilter("page_types", "site = {:site}", "+created", 1, 0, dbx.Params{"site": siteId})
+		if err != nil || len(pageTypes) == 0 {
+			return agentResult{}, fmt.Errorf("这个站点还没有页面类型，无法建页")
+		}
+
+		pagesColl, err := app.FindCollectionByNameOrId("pages")
+		if err != nil {
+			return agentResult{}, err
+		}
+		last, _ := app.FindRecordsByFilter("pages", "site = {:site}", "-index", 1, 0, dbx.Params{"site": siteId})
+		index := 0
+		if len(last) > 0 {
+			index = last[0].GetInt("index") + 1
+		}
+
+		page := core.NewRecord(pagesColl)
+		page.Set("name", pageName)
+		page.Set("slug", slug)
+		page.Set("site", siteId)
+		page.Set("page_type", pageTypes[0].Id)
+		page.Set("parent", "")
+		page.Set("index", index)
+		if err := app.Save(page); err != nil {
+			return agentResult{}, err
+		}
+
+		sectionsColl, err := app.FindCollectionByNameOrId("page_sections")
+		if err != nil {
+			return agentResult{}, err
+		}
+
+		blocks, _ := args["blocks"].([]interface{})
+		added := make([]string, 0, len(blocks))
+		for i, raw := range blocks {
+			item, _ := raw.(map[string]interface{})
+			if item == nil {
+				continue
+			}
+			blockName, _ := item["block"].(string)
+			symbol := findSymbolByName(app, siteId, blockName)
+			if symbol == nil {
+				continue
+			}
+			content, _ := item["content"].(map[string]interface{})
+
+			section := core.NewRecord(sectionsColl)
+			section.Set("page", page.Id)
+			section.Set("symbol", symbol.Id)
+			section.Set("index", i)
+			if err := app.Save(section); err != nil {
+				return agentResult{}, err
+			}
+			if len(content) > 0 {
+				if err := writeSectionContent(app, section, symbol.Id, content); err != nil {
+					return agentResult{}, err
+				}
+			}
+			added = append(added, blockName)
+		}
+
+		payload := map[string]interface{}{"ok": true, "page_id": page.Id, "slug": slug, "blocks": added}
+		return agentResult{
+			Content:  mustJSON(payload),
+			Summary:  fmt.Sprintf("创建页面「%s」（%d 个区块）", pageName, len(added)),
+			Changed:  true,
+			PageID:   page.Id,
+			PageSlug: slug,
+		}, nil
+
 	case "list_structure":
 		structure, err := agentStructure(app, siteId)
 		if err != nil {
@@ -321,15 +503,7 @@ func runAgentTool(app core.App, siteId string, name string, args map[string]inte
 			return agentResult{}, fmt.Errorf("页面不存在或不属于当前站点")
 		}
 		blockName := str("block")
-		// 按稳定标识 folder 匹配，退回展示名——避免依赖数据库里 folder 字段是否已填充
-		symbols, _ := app.FindRecordsByFilter("site_symbols", "site = {:site}", "", 0, 0, dbx.Params{"site": siteId})
-		var symbol *core.Record
-		for _, s := range symbols {
-			if recordFolder(s) == blockName || s.GetString("name") == blockName {
-				symbol = s
-				break
-			}
-		}
+		symbol := findSymbolByName(app, siteId, blockName)
 		if symbol == nil {
 			return agentResult{}, fmt.Errorf("块不存在: %s", blockName)
 		}
@@ -536,6 +710,10 @@ func RegisterAgentEndpoints(pb *pocketbase.PocketBase) error {
 						changed = true
 					}
 					send("tool", map[string]interface{}{"name": call.Function.Name, "summary": res.Summary})
+					if res.PageID != "" {
+						// 抽屉据此给出"打开新页面"的入口，用户不必回站点列表找。
+						send("page_created", map[string]interface{}{"page_id": res.PageID, "slug": res.PageSlug})
+					}
 					messages = append(messages, agentMessage{Role: "tool", ToolCallID: call.ID, Content: res.Content})
 					if res.Done {
 						done = true

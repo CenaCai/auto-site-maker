@@ -17,6 +17,7 @@
 	let draft = $state('')
 	let messages = $state(/** @type {{role:string, text:string, steps?:string[]}[]} */ ([]))
 	let error = $state('')
+	let created = $state(/** @type {{page_id:string, slug:string}|null} */ (null))
 	let box = $state(null)
 
 	const is_local_dev =
@@ -63,6 +64,7 @@
 		if (!text || busy || !site) return
 		draft = ''
 		error = ''
+		created = null
 		busy = true
 
 		messages = [...messages, { role: 'user', text }]
@@ -126,6 +128,7 @@
 
 					if (event === 'text') patch((m) => (m.text = m.text ? m.text + '\n' + data.text : data.text))
 					if (event === 'tool') patch((m) => (m.steps = [...(m.steps || []), data.summary || data.error || data.name]))
+					if (event === 'page_created') created = data
 					if (event === 'structure') touched = true
 					if (event === 'error') error = data.message
 				}
@@ -179,6 +182,10 @@
 					{/if}
 				</div>
 			{/each}
+
+			{#if created}
+				<a class="wd-created" href="/admin/sites/{site.id}/{created.slug}">打开新页面 →</a>
+			{/if}
 
 			{#if error}<p class="wd-error">{error}</p>{/if}
 		</div>
@@ -338,6 +345,20 @@
 		padding: 6px 9px;
 		font-size: 12px;
 		margin: 0;
+	}
+	.wd-created {
+		display: block;
+		text-align: center;
+		padding: 7px 10px;
+		border-radius: 8px;
+		background: #eaf3ee;
+		color: #1f6f4a;
+		font-weight: 600;
+		font-size: 12.5px;
+		text-decoration: none;
+	}
+	.wd-created:hover {
+		background: #dcebe2;
 	}
 	.wd-compose {
 		border-top: 1px solid #e6e7e4;
